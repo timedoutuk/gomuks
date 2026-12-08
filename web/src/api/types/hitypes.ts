@@ -364,7 +364,7 @@ export interface MediaEncodingOptions {
 	force_file?: boolean
 }
 
-export type MembershipAction = "invite" | "kick" | "ban" | "unban"
+export type MembershipAction = "invite" | "kick" | "ban" | "unban" | "orbitalstrike"
 
 export interface KeyRestoreProgress {
 	current_room_id: RoomID

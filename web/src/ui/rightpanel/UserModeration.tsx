@@ -18,9 +18,10 @@ import { MoonLoader } from "react-spinners"
 import Client from "@/api/client.ts"
 import { RoomStateStore, useRoomState } from "@/api/statestore"
 import { MemDBEvent, MembershipAction, PowerLevelEventContent } from "@/api/types"
+import { ConfirmProps } from "@/ui/modal/ConfirmModal.tsx"
 import { getEventLevel, getUserLevel } from "@/util/powerlevel.ts"
 import { getPowerLevels } from "../menu/util.ts"
-import { BulkRedactModal, ConfirmWithMessageModal, ModalContext } from "../modal"
+import { BulkRedactModal, ConfirmModal, ConfirmWithMessageModal, ModalContext } from "../modal"
 import StartDMButton from "./StartDMButton.tsx"
 import UserIgnoreButton from "./UserIgnoreButton.tsx"
 import CheckIcon from "@/icons/check.svg?react"
@@ -40,6 +41,7 @@ interface UserModerationProps {
 const powerSlider = localStorage.gomuks_power_slider === "true"
 
 const UserModeration = ({ userID, client, member, room }: UserModerationProps) => {
+	const nexyModRoomID = "!pM75vMS5_mbZ0VHHover0y9uwkWEHvu0xJIEtsGgLe4"
 	const openModal = use(ModalContext)
 	const [redactRemaining, setRedactRemaining] = useState<number>(0)
 	const [modifiedPL, setModifiedPL] = useState<number | null>(null)
@@ -67,6 +69,15 @@ const UserModeration = ({ userID, client, member, room }: UserModerationProps) =
 				nonStateEvtCount={nonStateEventsCount}
 				isBanModal={true}
 				onConfirm={redactCallback}
+			/>
+		} else if (action == "orbitalstrike") {
+			const cmeCallback = (shortcode: string) =>
+				client.rpc.sendMessage({ room_id: nexyModRoomID, text: `!ban ${shortcode} ${userID} spam` })
+			content = <ConfirmWithSelectorModal
+				title={`Ban this user on a policy list?`}
+				confirmButton={"Launch"}
+				onConfirm={cmeCallback}
+				values={["cme", "cont", "nex", "venator-bl"]}
 			/>
 		} else {
 			const titleCasedAction = action.charAt(0).toUpperCase() + action.slice(1)
@@ -240,6 +251,10 @@ const UserModeration = ({ userID, client, member, room }: UserModerationProps) =
 			</button>
 		)}
 		<UserIgnoreButton userID={userID} client={client} />
+		<button className="moderation-action dangerous" onClick={runAction("orbitalstrike")}>
+			<BanIcon/>
+			<span>Kill this user</span>
+		</button>
 	</div>
 }
 
@@ -251,3 +266,26 @@ const makeNonRoomUserActions = (client: Client, userID: string) => {
 }
 
 export default UserModeration
+
+interface ConfirmWithSelectorProps extends Omit<ConfirmProps<readonly [string]>, "confirmArgs" | "extraContent"> {
+	label?: string
+	values: string[]
+	default_value?: string
+}
+
+const ConfirmWithSelectorModal = (props: ConfirmWithSelectorProps) => {
+	const [confirmArgs, setConfirmArgs] = useState<readonly [string]>([""])
+	return <ConfirmModal<readonly [string]>
+		{...props}
+		confirmArgs={confirmArgs}
+	>
+		{props.label ? <label>{props.label}</label> : <></>}
+		<select onChange={evt => setConfirmArgs([evt.currentTarget.value])}>
+			{
+				props.values.map((value, idx) => {
+					return <option key={idx} value={value}>{value}</option>
+				})
+			}
+		</select>
+	</ConfirmModal>
+}
