@@ -37,6 +37,7 @@ var isDatabaseBusyError = func(error) bool {
 
 func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, since string) error {
 	c := (*HiClient)(h)
+	logger := zerolog.Ctx(ctx).With().Str(zerolog.CallerFieldName, "hiSyncer.ProcessResponse").Logger()
 	c.lastSync = time.Now()
 	if since != "" {
 		ctx = context.WithValue(ctx, syncContextKey, &syncContext{evt: &jsoncmd.SyncComplete{
@@ -48,6 +49,7 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 		}})
 	}
 	hasEncrypted := c.preProcessSyncResponse(ctx, resp)
+	logger.Trace().Dur("elapsed", time.Since(c.lastSync)).Msg("Pre-processed sync")
 	for i := 0; ; i++ {
 		doProcessTxn := func(ctx context.Context) error {
 			return c.DB.DoTxn(ctx, nil, func(ctx context.Context) error {
@@ -70,7 +72,9 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 			break
 		}
 	}
+	logger.Trace().Dur("elapsed", time.Since(c.lastSync)).Msg("Processed sync")
 	c.postProcessSyncResponse(ctx, resp, since)
+	logger.Trace().Dur("elapsed", time.Since(c.lastSync)).Msg("Post-processed sync")
 	c.syncErrors = 0
 	c.markSyncOK()
 	return nil

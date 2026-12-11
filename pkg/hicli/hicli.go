@@ -109,6 +109,8 @@ type HiClient struct {
 	ownProfileFetchLock sync.Mutex
 
 	API *JSONAPI
+
+	pendingEvents map[string]time.Time
 }
 
 type safeWaitGroup struct {
@@ -173,7 +175,8 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 
 		Initialized: exsync.NewEvent(),
 
-		EventHandler: evtHandler,
+		EventHandler:  evtHandler,
+		pendingEvents: make(map[string]time.Time),
 	}
 	c.API = &JSONAPI{HiClient: c}
 	if cryptoDB != rawDB {

@@ -395,6 +395,10 @@ func (h *HiClient) processSyncInvitedRoom(ctx context.Context, roomID id.RoomID,
 }
 
 func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, room *mautrix.SyncJoinedRoom) error {
+	start := time.Now()
+	defer func() {
+		zerolog.Ctx(ctx).Debug().Dur("total_room_process_elapsed", time.Since(start)).Msg("Finished processing room sync")
+	}()
 	var isNewRoom bool
 	existingRoomData, err := h.DB.Room.Get(ctx, roomID)
 	if err != nil {
@@ -973,6 +977,8 @@ func (h *HiClient) processStateAndTimeline(
 	accountData map[event.Type]*database.AccountData,
 	isNewRoom bool,
 ) error {
+	start := time.Now()
+	logger := zerolog.Ctx(ctx).With().Str(zerolog.CallerFieldName, "HiClient.processStateAndTimeline").Stringer("room_id", room.ID).Logger()
 	syncCtx, _ := ctx.Value(syncContextKey).(*syncContext)
 	updatedRoom := &database.Room{
 		ID: room.ID,
@@ -1127,6 +1133,14 @@ func (h *HiClient) processStateAndTimeline(
 	for _, evt := range state.Events {
 		evt.Type.Class = event.StateEventType
 		rowID, err := processNewEvent(evt, false, false)
+		logger.Trace().
+			Err(err).
+			Stringer("event_id", evt.ID).
+			Stringer("event_sender", evt.Sender).
+			Stringer("event_type", evt.Type).
+			Str("state_key", evt.GetStateKey()).
+			Dur("local_elapsed", time.Since(start)).
+			Msg("Got new state event from sync")
 		if err != nil {
 			return err
 		}
@@ -1138,6 +1152,14 @@ func (h *HiClient) processStateAndTimeline(
 	for i, evt := range sticky.Events {
 		evt.Type.Class = event.MessageEventType
 		rowID, err := processNewEvent(evt, false, false)
+		logger.Trace().
+			Err(err).
+			Stringer("event_id", evt.ID).
+			Stringer("event_sender", evt.Sender).
+			Stringer("event_type", evt.Type).
+			Str("state_key", evt.GetStateKey()).
+			Dur("local_elapsed", time.Since(start)).
+			Msg("Got new sticky event from sync")
 		if err != nil {
 			return err
 		}
@@ -1199,6 +1221,23 @@ func (h *HiClient) processStateAndTimeline(
 				evt.Type.Class = event.MessageEventType
 			}
 			timelineIDs[i], err = processNewEvent(evt, true, i > readUpToIndex)
+			var rtt time.Duration
+			if evt.Unsigned.TransactionID != "" {
+				sentAt, ok := h.pendingEvents[evt.Unsigned.TransactionID]
+				if ok {
+					rtt = time.Since(sentAt)
+				}
+			}
+			logger.Trace().
+				Err(err).
+				Str("txn_id", evt.Unsigned.TransactionID).
+				Dur("rtt", rtt).
+				Stringer("event_id", evt.ID).
+				Stringer("event_sender", evt.Sender).
+				Stringer("event_type", evt.Type).
+				Str("state_key", evt.GetStateKey()).
+				Dur("local_elapsed", time.Since(start)).
+				Msg("Got new timeline event from sync")
 			if err != nil {
 				return err
 			}

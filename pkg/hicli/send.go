@@ -551,7 +551,10 @@ func (h *HiClient) actuallySend(
 	if overrideTimestamp {
 		req.Timestamp = dbEvt.Timestamp.UnixMilli()
 	}
+	zerolog.Ctx(ctx).Debug().Str("txn_id", dbEvt.TransactionID).Msg("Sending event")
 	resp, err = h.Client.SendMessageEvent(ctx, room.ID, evtType, sendContent, req)
+	h.pendingEvents[dbEvt.TransactionID] = time.Now()
+	zerolog.Ctx(ctx).Debug().Str("txn_id", dbEvt.TransactionID).Msg("Sent event")
 	if err != nil {
 		dbEvt.SendError = err.Error()
 		err = fmt.Errorf("failed to send event: %w", err)
