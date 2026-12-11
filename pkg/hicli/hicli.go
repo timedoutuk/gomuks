@@ -221,6 +221,19 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 	c.Crypto.DisableRatchetTracking = true
 	c.Crypto.DisableDecryptKeyFetching = true
 	c.Crypto.IgnorePostDecryptionParseErrors = true
+	c.Crypto.AllowKeyShare = func(ctx context.Context, device *id.Device, info event.RequestedKeyInfo) *crypto.KeyShareRejection {
+		ignoredUsersEvent, _ := c.DB.AccountData.GetGlobal(ctx, c.Client.UserID, event.AccountDataIgnoredUserList)
+		var ignoredUsers event.IgnoredUserListEventContent
+		if ignoredUsersEvent != nil {
+			_ = json.Unmarshal(ignoredUsersEvent.Content, &ignoredUsers)
+			if ignoredUsers.IgnoredUsers != nil {
+				if _, isIgnored := ignoredUsers.IgnoredUsers[device.UserID]; isIgnored {
+					return &crypto.KeyShareRejectBlacklisted
+				}
+			}
+		}
+		return nil
+	}
 	c.Client.Crypto = (*hiCryptoHelper)(c)
 	return c
 }

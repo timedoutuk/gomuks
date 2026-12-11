@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -660,7 +661,17 @@ func (h *HiClient) shareGroupSession(ctx context.Context, room *database.Room) e
 	}
 	if err != nil {
 		return fmt.Errorf("failed to get room member list: %w", err)
-	} else if err = h.Crypto.ShareGroupSession(ctx, room.ID, users); err != nil {
+	}
+	ignoredUsersEvent, _ := h.DB.AccountData.GetGlobal(ctx, h.Client.UserID, event.AccountDataIgnoredUserList)
+	if ignoredUsersEvent != nil {
+		var ignoredUsers event.IgnoredUserListEventContent
+		_ = json.Unmarshal(ignoredUsersEvent.Content, &ignoredUsers)
+		for user := range ignoredUsers.IgnoredUsers {
+			users = slices.DeleteFunc(users, func(u id.UserID) bool { return u == user })
+		}
+	}
+
+	if err = h.Crypto.ShareGroupSession(ctx, room.ID, users); err != nil {
 		return fmt.Errorf("failed to share group session: %w", err)
 	}
 	return nil
